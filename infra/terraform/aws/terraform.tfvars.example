@@ -1,0 +1,5 @@
+aws_region     = "eu-west-1"
+admin_cidr     = "203.0.113.10/32" # Replace with your public IP/32 before applying.
+ssh_public_key = "ssh-ed25519 AAAA_REPLACE_WITH_YOUR_PUBLIC_KEY"
+instance_type  = "t3.large"
+

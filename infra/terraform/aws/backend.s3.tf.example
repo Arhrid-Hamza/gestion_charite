@@ -1,0 +1,12 @@
+# Optional shared-state setup. Create an encrypted, versioned S3 bucket first,
+# then copy this file to backend.tf and set its bucket name before `terraform init`.
+terraform {
+  backend "s3" {
+    bucket       = "REPLACE_WITH_VERSIONED_TERRAFORM_STATE_BUCKET"
+    key          = "gestion-charite/staging/terraform.tfstate"
+    region       = "eu-west-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+

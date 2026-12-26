@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: gestion-charite-development
+resources:
+  - ../../base
+images:
+  - name: gestion-charite/backend
+    newName: ghcr.io/arhrid-hamza/gestion_charite-backend
+    newTag: latest
+  - name: gestion-charite/frontend
+    newName: ghcr.io/arhrid-hamza/gestion_charite-frontend
+    newTag: latest
+patches:
+  - target:
+      kind: ConfigMap
+      name: gestion-charite-config
+    patch: |-
+      - op: replace
+        path: /data/APP_FRONTEND_URL
+        value: http://charite-dev.local
+      - op: replace
+        path: /data/GOOGLE_REDIRECT_URI
+        value: http://charite-dev.local/api/auth/google/callback
+  - target:
+      kind: Ingress
+      name: gestion-charite
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: charite-dev.local
+  - target:
+      kind: Ingress
+      name: gestion-charite
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: charite-dev.local
+      - op: replace
+        path: /spec/tls/0/secretName
+        value: charite-dev-tls
+

@@ -7,9 +7,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Locale;
@@ -31,6 +28,7 @@ import com.devbuild.gestion_charite.entity.User;
 import com.devbuild.gestion_charite.entity.enums.Role;
 import com.devbuild.gestion_charite.repository.UserRepository;
 import com.devbuild.gestion_charite.service.MongoSequenceService;
+import com.devbuild.gestion_charite.service.PasswordHashService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -45,6 +43,7 @@ public class AuthController {
 	private final UserRepository userRepository;
 	private final ObjectMapper objectMapper;
 	private final MongoSequenceService mongoSequenceService;
+	private final PasswordHashService passwordHashService;
 
 	@Value("${app.oauth.google.client-id:}")
 	private String googleClientId;
@@ -58,10 +57,12 @@ public class AuthController {
 	@Value("${app.frontend-url:http://localhost:5173}")
 	private String frontendUrl;
 
-	public AuthController(UserRepository userRepository, ObjectMapper objectMapper, MongoSequenceService mongoSequenceService) {
+	public AuthController(UserRepository userRepository, ObjectMapper objectMapper, MongoSequenceService mongoSequenceService,
+			PasswordHashService passwordHashService) {
 		this.userRepository = userRepository;
 		this.objectMapper = objectMapper;
 		this.mongoSequenceService = mongoSequenceService;
+		this.passwordHashService = passwordHashService;
 	}
 
 	@GetMapping("/ping")
@@ -185,7 +186,7 @@ public class AuthController {
 		user.setId(mongoSequenceService.nextId("users"));
 		user.setFullName(request.fullName());
 		user.setEmail(request.email());
-		user.setPasswordHash(hashPassword(request.password()));
+		user.setPasswordHash(passwordHashService.encode(request.password()));
 		user.setPhone(request.phone());
 		user.setAddress(request.address());
 		user.setPreferredLanguage(request.preferredLanguage() == null ? "fr" : request.preferredLanguage());
@@ -212,9 +213,12 @@ public class AuthController {
 		}
 
 		User user = optionalUser.get();
-		String incomingPasswordHash = hashPassword(password);
-		if (!incomingPasswordHash.equals(user.getPasswordHash())) {
+		if (!passwordHashService.matches(password, user.getPasswordHash())) {
 			return ResponseEntity.status(401).body(Map.of("error", "Identifiants invalides"));
+		}
+		if (passwordHashService.isLegacyHash(user.getPasswordHash())) {
+			user.setPasswordHash(passwordHashService.encode(password));
+			userRepository.save(user);
 		}
 
 		return ResponseEntity.ok(Map.of(
@@ -254,7 +258,7 @@ public class AuthController {
 			user.setId(mongoSequenceService.nextId("users"));
 			user.setFullName(identity.fullName());
 			user.setEmail(identity.email());
-			user.setPasswordHash(hashPassword("google-oauth-placeholder"));
+			user.setPasswordHash(passwordHashService.encode("google-oauth-placeholder"));
 			user.setPreferredLanguage("fr");
 			user.setRole(Role.DONOR);
 		} else if ((user.getFullName() == null || user.getFullName().isBlank()) && identity.fullName() != null) {
@@ -269,19 +273,6 @@ public class AuthController {
 				"email", saved.getEmail(),
 				"role", saved.getRole().name()
 		));
-	}
-
-	private String hashPassword(String password) {
-		if (password == null) {
-			return "";
-		}
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			byte[] hashBytes = digest.digest(password.getBytes(StandardCharsets.UTF_8));
-			return Base64.getEncoder().encodeToString(hashBytes);
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 indisponible", ex);
-		}
 	}
 
 	private Map<String, Object> exchangeCodeForToken(String code) throws IOException, InterruptedException {
@@ -399,7 +390,7 @@ public class AuthController {
 		superAdmin.setId(mongoSequenceService.nextId("users"));
 		superAdmin.setFullName(request.fullName());
 		superAdmin.setEmail(request.email());
-		superAdmin.setPasswordHash(hashPassword(request.password()));
+		superAdmin.setPasswordHash(passwordHashService.encode(request.password()));
 		superAdmin.setPhone(request.phone());
 		superAdmin.setPreferredLanguage(request.preferredLanguage() == null ? "fr" : request.preferredLanguage());
 		superAdmin.setRole(Role.SUPER_ADMIN);

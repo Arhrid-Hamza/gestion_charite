@@ -2,9 +2,6 @@ package com.devbuild.gestion_charite.controller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -34,6 +31,7 @@ import com.devbuild.gestion_charite.repository.DonationRepository;
 import com.devbuild.gestion_charite.repository.OrganizationRepository;
 import com.devbuild.gestion_charite.repository.ParticipationRepository;
 import com.devbuild.gestion_charite.repository.UserRepository;
+import com.devbuild.gestion_charite.service.PasswordHashService;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -41,18 +39,13 @@ import jakarta.servlet.http.HttpSession;
 @RequestMapping("/admin")
 public class AdminController {
 
-	// -----------------------------------------------------------------------
-	// Hardcoded admin credentials
-	// -----------------------------------------------------------------------
-	private static final String ADMIN_EMAIL    = "admin@gestion-charite.local";
-	private static final String ADMIN_PASSWORD = "ADMIN123456";
-
 	private final UserRepository         userRepository;
 	private final OrganizationRepository organizationRepository;
 	private final CharityActionRepository charityActionRepository;
 	private final CategoryRepository categoryRepository;
 	private final DonationRepository     donationRepository;
 	private final ParticipationRepository participationRepository;
+	private final PasswordHashService passwordHashService;
 
 	public AdminController(
 			UserRepository userRepository,
@@ -60,13 +53,15 @@ public class AdminController {
 			CharityActionRepository charityActionRepository,
 			CategoryRepository categoryRepository,
 			DonationRepository donationRepository,
-			ParticipationRepository participationRepository) {
+			ParticipationRepository participationRepository,
+			PasswordHashService passwordHashService) {
 		this.userRepository          = userRepository;
 		this.organizationRepository  = organizationRepository;
 		this.charityActionRepository = charityActionRepository;
 		this.categoryRepository      = categoryRepository;
 		this.donationRepository      = donationRepository;
 		this.participationRepository = participationRepository;
+		this.passwordHashService = passwordHashService;
 	}
 
 	// -----------------------------------------------------------------------
@@ -95,13 +90,12 @@ public class AdminController {
 			HttpSession session,
 			RedirectAttributes redirectAttributes) {
 
-		boolean hardcodedAdminMatch = ADMIN_EMAIL.equalsIgnoreCase(email) && ADMIN_PASSWORD.equals(password);
 		boolean superAdminMatch = userRepository.findByEmail(email)
 				.filter(user -> user.getRole() == Role.SUPER_ADMIN)
-				.map(user -> hashPassword(password).equals(user.getPasswordHash()))
+				.map(user -> passwordHashService.matches(password, user.getPasswordHash()))
 				.orElse(false);
 
-		if (hardcodedAdminMatch || superAdminMatch) {
+		if (superAdminMatch) {
 			session.setAttribute("adminLoggedIn", Boolean.TRUE);
 			return "redirect:/admin";
 		}
@@ -665,14 +659,4 @@ public class AdminController {
 		}
 	}
 
-	private String hashPassword(String password) {
-		if (password == null) return "";
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			byte[] hashBytes = digest.digest(password.getBytes(StandardCharsets.UTF_8));
-			return java.util.Base64.getEncoder().encodeToString(hashBytes);
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 indisponible", ex);
-		}
-	}
 }

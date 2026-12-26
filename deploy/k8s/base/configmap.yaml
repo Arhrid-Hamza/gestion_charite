@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gestion-charite-config
+data:
+  SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/gestion_charite
+  APP_FRONTEND_URL: http://charite.local
+  GOOGLE_REDIRECT_URI: http://charite.local/api/auth/google/callback
+

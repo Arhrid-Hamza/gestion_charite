@@ -40,3 +40,21 @@ build/
 !.env.example
 backend/src/main/resources/application-local.properties
 .vercel
+
+# Terraform state, local variables, and provider caches
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local kubeconfig and runtime logs
+infra/ansible/inventory.ini
+infra/ansible/kubeconfig
+.devops/
+*.log

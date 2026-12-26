@@ -183,6 +183,8 @@ sequenceDiagram
 
 ## Deployment
 
+For the CI/CD pipeline, Terraform/Ansible infrastructure, Kubernetes environments, and Prometheus/Grafana/Loki monitoring setup, see [docs/DEVOPS.md](docs/DEVOPS.md).
+
 ### Frontend on Vercel
 
 Set the Vercel project root to `frontend/` and add these environment variables:

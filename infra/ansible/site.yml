@@ -1,0 +1,53 @@
+---
+- name: Configure the Ubuntu host and install a single-node K3s cluster
+  hosts: k3s
+  become: true
+  tasks:
+    - name: Refresh apt metadata and install K3s prerequisites
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        name:
+          - ca-certificates
+          - curl
+          - nfs-common
+        state: present
+
+    - name: Enable IPv4 forwarding for Kubernetes networking
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        state: present
+        reload: true
+
+    - name: Download the official K3s installer
+      ansible.builtin.get_url:
+        url: "{{ k3s_install_script_url }}"
+        dest: /usr/local/sbin/k3s-install.sh
+        mode: "0755"
+      when: not ansible_check_mode
+
+    - name: Install the pinned K3s release
+      ansible.builtin.command:
+        cmd: /usr/local/sbin/k3s-install.sh
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: "server --write-kubeconfig-mode 0640"
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Ensure K3s is enabled and running
+      ansible.builtin.systemd_service:
+        name: k3s
+        enabled: true
+        state: started
+
+    - name: Wait for the Kubernetes API to become ready
+      ansible.builtin.command:
+        cmd: /usr/local/bin/kubectl get nodes --no-headers
+      register: k3s_nodes
+      changed_when: false
+      retries: 30
+      delay: 10
+      until: k3s_nodes.rc == 0 and (k3s_nodes.stdout | length) > 0
+

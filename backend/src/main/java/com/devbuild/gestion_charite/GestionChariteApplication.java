@@ -33,6 +33,10 @@ public class GestionChariteApplication {
 			MongoSequenceService mongoSequenceService
 	) {
 		return args -> {
+			if (categoryRepository.count() > 0 || organizationRepository.count() > 0 || charityActionRepository.count() > 0) {
+				System.out.println("Existing MongoDB data found; demo seed skipped.");
+				return;
+			}
 
 			seedCategory(categoryRepository, mongoSequenceService, 1L, "Education");
 			seedCategory(categoryRepository, mongoSequenceService, 2L, "Health");
