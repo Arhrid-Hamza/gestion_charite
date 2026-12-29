@@ -1,4 +1,5 @@
 import { useApi } from '../hooks/useApi'
+import { isSupabaseConfigured } from '../lib/supabase'
 import { I18N } from '../types/i18n'
 import { Alert } from './Header'
 import type { Locale, CharityAction, Donation } from '../types'
@@ -117,6 +118,28 @@ export function DonatePage({
         participantUserId: userId,
         amount: parsedAmount,
         message,
+      }
+
+      // In Supabase mode, simulate Stripe/PayPal directly and record the confirmed donation
+      if (isSupabaseConfigured) {
+        const resp = await call<ProviderResponse>('/donations', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...paymentRequest,
+            paymentMethod,
+            transactionId: `SIM-${paymentMethod}-${Date.now()}`,
+          }),
+        })
+        setSuccess(
+          paymentMethod === 'PAYPAL' || paymentMethod === 'STRIPE'
+            ? `Paiement ${paymentMethod} simulé avec succès — Votre don a été enregistré`
+            : 'Votre don a été enregistré',
+        )
+        if (resp?.donation) {
+          onSuccess?.(resp.donation)
+        }
+        setDonated(true)
+        return
       }
 
       // Prefer redirecting to payment providers when selected

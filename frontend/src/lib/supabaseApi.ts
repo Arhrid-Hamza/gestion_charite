@@ -158,6 +158,7 @@ export async function supabaseApiCall<T>(path: string, init?: RequestInit): Prom
       email,
       password,
       options: {
+        emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
         data: {
           full_name: fullName,
           phone: body.phone ?? null,
@@ -189,7 +190,12 @@ export async function supabaseApiCall<T>(path: string, init?: RequestInit): Prom
     const email = String(body.email ?? '').trim().toLowerCase()
     const password = String(body.password ?? '')
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) throw new Error('Identifiants invalides')
+    if (error) {
+      if (/email not confirmed/i.test(error.message)) {
+        throw new Error('Veuillez confirmer votre adresse email avant de vous connecter.')
+      }
+      throw new Error('Identifiants invalides')
+    }
     if (!data.user) throw new Error('Identifiants invalides')
 
     const profile = await fetchCurrentAppUser()
@@ -318,6 +324,7 @@ export async function supabaseApiCall<T>(path: string, init?: RequestInit): Prom
         email,
         password,
         options: {
+          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
           data: {
             full_name: String(body.primaryContactName ?? body.name ?? 'Organizer'),
             phone: body.primaryContactPhone ?? null,
