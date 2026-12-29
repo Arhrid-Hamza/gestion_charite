@@ -51,6 +51,23 @@ export function DonatePage({
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState('')
   const [donated, setDonated] = useState(false)
+  const [simCheckout, setSimCheckout] = useState<null | {
+    provider: 'STRIPE' | 'PAYPAL'
+    paymentRequest: {
+      actionId: number
+      donorUserId: number
+      participantUserId?: number
+      amount: number
+      message?: string
+    }
+  }>(null)
+  const [simProcessing, setSimProcessing] = useState(false)
+  const [simCardName, setSimCardName] = useState('Hamza Arhrid')
+  const [simCardNumber, setSimCardNumber] = useState('4242 4242 4242 4242')
+  const [simCardExpiry, setSimCardExpiry] = useState('12/28')
+  const [simCardCvc, setSimCardCvc] = useState('424')
+  const [simPaypalEmail, setSimPaypalEmail] = useState('donor-sandbox@paypal.test')
+  const [simPaypalPassword, setSimPaypalPassword] = useState('sandbox123')
   const [paymentMethod, setPaymentMethod] = useState<'STRIPE' | 'PAYPAL' | 'NO_PAYMENT'>('STRIPE')
 
   const parsedActionId = Number.parseInt(actionIdInput, 10)
@@ -120,25 +137,9 @@ export function DonatePage({
         message,
       }
 
-      // In Supabase mode, simulate Stripe/PayPal directly and record the confirmed donation
-      if (isSupabaseConfigured) {
-        const resp = await call<ProviderResponse>('/donations', {
-          method: 'POST',
-          body: JSON.stringify({
-            ...paymentRequest,
-            paymentMethod,
-            transactionId: `SIM-${paymentMethod}-${Date.now()}`,
-          }),
-        })
-        setSuccess(
-          paymentMethod === 'PAYPAL' || paymentMethod === 'STRIPE'
-            ? `Paiement ${paymentMethod} simulé avec succès — Votre don a été enregistré`
-            : 'Votre don a été enregistré',
-        )
-        if (resp?.donation) {
-          onSuccess?.(resp.donation)
-        }
-        setDonated(true)
+      // In Supabase mode, open an interactive Stripe/PayPal simulated checkout page
+      if (isSupabaseConfigured && (paymentMethod === 'PAYPAL' || paymentMethod === 'STRIPE')) {
+        setSimCheckout({ provider: paymentMethod, paymentRequest })
         return
       }
 
@@ -177,6 +178,154 @@ export function DonatePage({
     } catch {
       // error set by useApi
     }
+  }
+
+  async function handleConfirmSimulatedPayment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!simCheckout) return
+
+    setError('')
+    setSimProcessing(true)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const resp = await call<ProviderResponse>('/donations', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...simCheckout.paymentRequest,
+          paymentMethod: simCheckout.provider,
+          transactionId: `SIM-${simCheckout.provider}-${Date.now()}`,
+        }),
+      })
+      setSuccess(`Paiement ${simCheckout.provider} simulé avec succès — Votre don a été enregistré`)
+      if (resp?.donation) {
+        onSuccess?.(resp.donation)
+      }
+      setSimCheckout(null)
+      setDonated(true)
+    } catch {
+      // error set by useApi
+    } finally {
+      setSimProcessing(false)
+    }
+  }
+
+  if (simCheckout) {
+    const isStripe = simCheckout.provider === 'STRIPE'
+    return (
+      <div className="dp-wrap">
+        <div className="dp-card" style={{ maxWidth: 480, margin: '2rem auto', padding: '1.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
+              {isStripe ? '💳 Stripe Checkout (Simulation)' : '🅿️ PayPal Checkout (Simulation)'}
+            </h2>
+            <span style={{ fontWeight: 700, fontSize: '1.1rem' }}>
+              {simCheckout.paymentRequest.amount.toFixed(2)} MAD
+            </span>
+          </div>
+          <p style={{ opacity: 0.8, marginBottom: '1.25rem', fontSize: '0.92rem' }}>
+            {selectedAction?.title || `Action #${simCheckout.paymentRequest.actionId}`} — Mode test / simulation
+          </p>
+
+          {error && <Alert type="error" message={error} onClose={() => setError('')} />}
+
+          <form onSubmit={handleConfirmSimulatedPayment}>
+            {isStripe ? (
+              <>
+                <div className="dp-field" style={{ marginBottom: '0.85rem' }}>
+                  <label className="dp-label">Nom sur la carte</label>
+                  <input
+                    className="dp-input"
+                    type="text"
+                    value={simCardName}
+                    onChange={(e) => setSimCardName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="dp-field" style={{ marginBottom: '0.85rem' }}>
+                  <label className="dp-label">Numéro de carte (test accepté)</label>
+                  <input
+                    className="dp-input"
+                    type="text"
+                    value={simCardNumber}
+                    onChange={(e) => setSimCardNumber(e.target.value)}
+                    placeholder="4242 4242 4242 4242"
+                    required
+                  />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
+                  <div className="dp-field">
+                    <label className="dp-label">Expiration (MM/AA)</label>
+                    <input
+                      className="dp-input"
+                      type="text"
+                      value={simCardExpiry}
+                      onChange={(e) => setSimCardExpiry(e.target.value)}
+                      placeholder="12/28"
+                      required
+                    />
+                  </div>
+                  <div className="dp-field">
+                    <label className="dp-label">CVC</label>
+                    <input
+                      className="dp-input"
+                      type="text"
+                      value={simCardCvc}
+                      onChange={(e) => setSimCardCvc(e.target.value)}
+                      placeholder="424"
+                      required
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="dp-field" style={{ marginBottom: '0.85rem' }}>
+                  <label className="dp-label">Email PayPal (sandbox / test)</label>
+                  <input
+                    className="dp-input"
+                    type="email"
+                    value={simPaypalEmail}
+                    onChange={(e) => setSimPaypalEmail(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="dp-field" style={{ marginBottom: '1rem' }}>
+                  <label className="dp-label">Mot de passe PayPal (test)</label>
+                  <input
+                    className="dp-input"
+                    type="password"
+                    value={simPaypalPassword}
+                    onChange={(e) => setSimPaypalPassword(e.target.value)}
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              <button
+                type="submit"
+                className="dp-submit"
+                disabled={simProcessing}
+                style={{ flex: 1 }}
+              >
+                {simProcessing
+                  ? 'Traitement en cours...'
+                  : `Payer ${simCheckout.paymentRequest.amount.toFixed(2)} MAD (${simCheckout.provider})`}
+              </button>
+              <button
+                type="button"
+                className="dp-btn-outline"
+                disabled={simProcessing}
+                onClick={() => setSimCheckout(null)}
+              >
+                Annuler
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )
   }
 
   if (donated) {
