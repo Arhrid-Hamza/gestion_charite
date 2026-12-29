@@ -7,6 +7,7 @@ import { I18N } from '../types/i18n'
 import type { Locale, User, Organization } from '../types'
 import { Alert } from './Header'
 import { API_BASE_URL, getBackendOrigin } from '../utils/backendUrl'
+import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import '../styles/AuthPage.css'
 
 function mapGoogleErrorToMessage(errorCode: string) {
@@ -238,8 +239,21 @@ export function AuthPage({ locale, onAuthSuccess, onOrgAuthSuccess }: AuthPagePr
     }
   }
 
-  function handleGoogleLogin(event: FormEvent<HTMLButtonElement>) {
+  async function handleGoogleLogin(event: FormEvent<HTMLButtonElement>) {
     event.preventDefault()
+    if (isSupabaseConfigured) {
+      setError('')
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      })
+      if (oauthError) {
+        setError(oauthError.message)
+      }
+      return
+    }
     window.location.href = `${API_BASE_URL}/auth/google/start`
   }
 
@@ -702,17 +716,16 @@ export function AuthPage({ locale, onAuthSuccess, onOrgAuthSuccess }: AuthPagePr
     }
 
     try {
-      // backend: POST /api/organizations/login returns Organization (no wrapper)
-      const org = await call<Organization>('/organizations/login', {
+      const result = await call<Organization | { organization: Organization; user?: User }>('/organizations/login', {
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), password: password.trim() }),
       })
 
+      const org = 'organization' in result ? result.organization : result
+      const resolvedUser = 'organization' in result && result.user ? result.user : null
 
       setSuccess('Organization login successful!')
-      const orgUser: User = {
-        // This backend model does not expose a separate admin user row.
-        // We'll keep the organization as the organizer profile and use a stable id.
+      const orgUser: User = resolvedUser ?? {
         id: org.adminUserId ?? org.id,
         fullName: org.primaryContactName || org.name,
         email: org.primaryContactEmail,

@@ -15,6 +15,8 @@ import { OrganizationActionDetailsPage } from './components/OrganizationActionDe
 import { AdminPage } from './components/AdminPage'
 import { useApi } from './hooks/useApi'
 import { getBackendOrigin } from './utils/backendUrl'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { fetchCurrentAppUser } from './lib/supabaseApi'
 import './App.css'
 
 type PageType = 'auth' | 'dashboard' | 'explore' | 'donate' | 'profile' | 'participate' | 'organization' | 'admin' | 'org-dashboard' | 'org-action-details'
@@ -218,6 +220,51 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return
+
+    let active = true
+
+    const syncSupabaseSession = async () => {
+      try {
+        const profile = await fetchCurrentAppUser()
+        if (!active || !profile) return
+        setState((prev) => {
+          if (prev.user?.id === profile.id && prev.user?.email === profile.email) {
+            return prev
+          }
+          return {
+            ...prev,
+            user: profile,
+            currentPage: prev.user ? prev.currentPage : defaultPageForUser(profile),
+          }
+        })
+      } catch (err) {
+        console.error('Supabase session sync failed:', err)
+      }
+    }
+
+    void syncSupabaseSession()
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        void syncSupabaseSession()
+      } else if (event === 'SIGNED_OUT') {
+        if (!active) return
+        setState((prev) => ({
+          ...prev,
+          user: null,
+          currentPage: 'auth',
+        }))
+      }
+    })
+
+    return () => {
+      active = false
+      authListener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
     localStorage.setItem('locale', state.locale)
   }, [state.locale])
 
@@ -279,6 +326,9 @@ export function App() {
   }
 
   function handleLogout() {
+    if (isSupabaseConfigured) {
+      void supabase.auth.signOut()
+    }
     setState((prev) => ({
       ...prev,
       user: null,

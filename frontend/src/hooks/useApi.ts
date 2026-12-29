@@ -1,5 +1,7 @@
 import { useState, useCallback } from 'react'
 import { API_BASE_URL } from '../utils/backendUrl'
+import { isSupabaseConfigured } from '../lib/supabase'
+import { supabaseApiCall } from '../lib/supabaseApi'
 
 export function useApi() {
   const [error, setError] = useState('')
@@ -14,6 +16,10 @@ export function useApi() {
       setIsLoading(true)
 
       try {
+        if (isSupabaseConfigured) {
+          return await supabaseApiCall<T>(path, init)
+        }
+
         const response = await fetch(`${API_BASE_URL}${path}`, {
           headers: {
             'Content-Type': 'application/json',
